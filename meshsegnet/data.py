@@ -3,6 +3,36 @@ from torch.utils.data import Dataset
 import pandas as pd
 import torch
 import numpy as np
+from sklearn.neighbors import KNeighborsClassifier
+
+def compute_features(vertices, faces, normals):
+    """
+    15 features per cell, used for training, testing and predicting:
+    9 vertex coordinates, 3 barycenter coordinates and 3 normal components.
+    """
+    vertices = vertices - vertices.mean(axis=0)
+    cells = vertices[faces].reshape(-1, 9)
+    barycenters = vertices[faces].mean(axis=1)
+    cells = (cells - np.tile(vertices.mean(axis=0), 3)) / np.tile(vertices.std(axis=0), 3)
+    barycenters = (barycenters - vertices.min(axis=0)) / (vertices.max(axis=0) - vertices.min(axis=0))
+    normals = (normals - normals.mean(axis=0)) / normals.std(axis=0)
+    return np.column_stack((cells, barycenters, normals)).astype('float32')
+
+
+def downsample(mesh, num_cells, labels=None):
+    """
+    Downsamples a vedo mesh to about num_cells cells. The labels of the downsampled cells are
+    the majority of the 3 nearest original cells.
+    """
+    mesh_d = mesh.clone()
+    if mesh.ncells > num_cells:
+        mesh_d.decimate(fraction=num_cells / mesh.ncells)
+        if labels is not None:
+            neigh = KNeighborsClassifier(n_neighbors=3)
+            neigh.fit(mesh.cell_centers().coordinates, labels)
+            labels = neigh.predict(mesh_d.cell_centers().coordinates)
+    return mesh_d, labels
+
 
 class Npz_Mesh_Dataset(Dataset):
     """
@@ -18,7 +48,6 @@ class Npz_Mesh_Dataset(Dataset):
         1..8   FDI 11..18 (upper right) and 31..38 (lower left)
         9..16  FDI 21..28 (upper left) and 41..48 (lower right)
 
-    Features are computed exactly like step5/step6 inference.
     augment=True adds a random rotation (about x, y and z, each with probability 0.5, +-180 degrees).
     """
     def __init__(self, data_list_path, patch_size=9000, augment=False):
@@ -47,14 +76,7 @@ class Npz_Mesh_Dataset(Dataset):
             vertices = vertices @ T.T
             normals = normals @ T.T
 
-        # same feature computation as step5/step6
-        vertices = vertices - vertices.mean(axis=0)
-        cells = vertices[ids].reshape(-1, 9)
-        barycenters = vertices[ids].mean(axis=1)
-        cells = (cells - np.tile(vertices.mean(axis=0), 3)) / np.tile(vertices.std(axis=0), 3)
-        barycenters = (barycenters - vertices.min(axis=0)) / (vertices.max(axis=0) - vertices.min(axis=0))
-        normals = (normals - normals.mean(axis=0)) / normals.std(axis=0)
-        X = np.column_stack((cells, barycenters, normals)).astype('float32')
+        X = compute_features(vertices, ids, normals)
 
         # patch: all tooth cells first, then fill with gingiva cells
         positive_idx = np.argwhere(labels > 0)[:, 0]

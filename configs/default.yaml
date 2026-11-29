@@ -1,0 +1,48 @@
+# Default settings of all scripts. To change them, either
+#   - write your own yaml file with only the values you want to change and pass it with
+#     --config, e.g.   python train.py --config configs/my_experiment.yaml
+#   - or override single values on the command line, e.g.   python train.py train.epochs=50
+# Relative paths are relative to the folder where the script is started.
+
+name: imeshsegnet_17_classes   # name of the experiment
+work_dir: runs/${name}         # checkpoints, logs and test results go here
+
+model:
+  num_classes: 17              # see "Labels" in README.md
+  num_channels: 15
+
+# preprocess.py: labeled .vtp scans -> .npz files and csv lists
+preprocess:
+  input_dir: data/raw          # folder of labeled .vtp scans
+  output_dir: data             # train/, val/, train_list.csv and val_list.csv are written here
+  label_name: Label            # name of the cell data that holds the classes
+  num_cells: 10000             # number of cells after downsampling
+  val_size: 0.2                # fraction of scans used for validation
+  seed: 42                     # random seed of the train/val split
+
+# train.py
+train:
+  train_list: ${preprocess.output_dir}/train_list.csv
+  val_list: ${preprocess.output_dir}/val_list.csv
+  patch_size: 9000             # number of cells per training sample
+  epochs: 100
+  batch_size: 4                # per GPU
+  val_batch_size: 4
+  num_workers: 8               # per GPU
+  lr: 0.001
+  amp: true                    # mixed precision (GPU only)
+  print_every: 20              # batches
+
+# test.py: metrics on labeled .vtp scans
+test:
+  checkpoint: ${work_dir}/best.tar
+  input_dir: data/test         # folder of labeled .vtp scans
+  output_dir: ${work_dir}/test
+
+# predict.py: label unseen scans
+predict:
+  checkpoint: ${work_dir}/best.tar
+  input: Example.stl           # one mesh file, or a folder of mesh files
+  output_dir: outputs
+  graph_cut: true              # refine by graph cut and map the labels back to the original mesh
+  upsampling: KNN              # KNN or SVM

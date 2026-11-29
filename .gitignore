@@ -4,6 +4,5 @@ inputs/
 outputs/
 data/
 models/
-test/
-losses_metrics_vs_epoch.csv
+runs/
 slurm-*.out

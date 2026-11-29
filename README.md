@@ -10,26 +10,28 @@ holds **iMeshSegNet**, the improved version of MeshSegNet described in
 (open access: <https://pmc.ncbi.nlm.nih.gov/articles/PMC10547011/pdf/nihms-1846005.pdf>). Both networks label the teeth on
 digitalized 3D dental surface models acquired by intraoral scanners (IOSs).
 
-MeshSegNet is still available (*meshsegnet.py*), but we recommend using iMeshSegNet
-(*imeshsegnet.py*), which is faster and performs better.
+MeshSegNet is still available (*meshsegnet/meshsegnet.py*), but we recommend using iMeshSegNet
+(*meshsegnet/imeshsegnet.py*), which is faster and performs better.
 
 What changed
 ------------
 
-* **Model**: iMeshSegNet (*imeshsegnet.py*) is added and is now the recommended model.
-  It builds its neighbourhoods with a k-nearest-neighbour graph inside the network, so
-  the large adjacency matrices (A<sub>S</sub> and A<sub>L</sub>) are no longer computed
-  by the data loader. MeshSegNet (*meshsegnet.py*) is still available.
+* **Model**: iMeshSegNet is added and is now the recommended model. It builds its
+  neighbourhoods with a k-nearest-neighbour graph inside the network, so the large adjacency
+  matrices (A<sub>S</sub> and A<sub>L</sub>) are no longer computed by the data loader.
+  MeshSegNet is still available.
 * **Classes**: 17 classes instead of 15 (see [Labels](#labels)). The upper and lower
   arches share the same classes, so one model handles both.
-* **Data**: *step1_preprocess.py* converts labeled VTP scans into the *.npz* files and the
-  lists used for training. It replaces *step1_augmentation.py* and *step2_get_list.py*.
+* **Structure**: the numbered step scripts are replaced by four scripts (*preprocess.py*,
+  *train.py*, *test.py*, *predict.py*) that read their settings from one config file
+  (see [Configuration](#configuration)).
+* **Data**: *preprocess.py* converts labeled VTP scans into the *.npz* files and the lists
+  used for training. The random rotation is now applied during training.
 * **Environment**: packages are managed with [uv](https://docs.astral.sh/uv/)
   (*pyproject.toml* and *uv.lock*). *requirements.txt* is removed, and all packages are
   upgraded to versions without known vulnerabilities.
 * **Training**: multi-GPU training, mixed precision, and automatic resume from the
   latest checkpoint. Training curves go to TensorBoard instead of visdom.
-  *step3_1_continous_training.py* is removed because *step3_training.py* resumes by itself.
 * **Speed**: the losses, the metrics, and the graph-cut post-processing are vectorized.
 * **Checkpoints**: the old 15-class MeshSegNet checkpoints are removed. No pre-trained
   iMeshSegNet checkpoint is included.
@@ -43,6 +45,47 @@ Install [uv](https://docs.astral.sh/uv/), then run one of
 uv sync --extra cpu    # CPU only</code></pre>
 
 Run the scripts with `uv run --no-sync python <script>`, or activate *.venv* first.
+
+Structure
+---------
+
+<pre><code>configs/default.yaml     all settings
+preprocess.py            labeled VTP scans -> training data
+train.py                 training
+test.py                  metrics on labeled VTP scans
+predict.py               label unseen scans (with graph-cut refinement)
+meshsegnet/
+    imeshsegnet.py       iMeshSegNet
+    meshsegnet.py        MeshSegNet
+    data.py              dataset, input features, downsampling
+    losses.py            loss and metrics
+    postprocess.py       graph cut and upsampling
+    utils.py             config and checkpoint loading</code></pre>
+
+Configuration
+-------------
+
+All settings (paths, number of classes, epochs, batch size, ...) are in
+*configs/default.yaml*, one section per script. There are two ways to change them, and
+both work with every script:
+
+<pre><code># 1. your own yaml file; it only needs the values that differ from default.yaml
+uv run --no-sync python train.py --config configs/my_experiment.yaml
+
+# 2. single values on the command line
+uv run --no-sync python train.py train.epochs=50 train.batch_size=8</code></pre>
+
+For example, *configs/my_experiment.yaml* could be
+
+<pre><code>name: my_experiment
+preprocess:
+  input_dir: /path/to/my/scans
+train:
+  epochs: 200</code></pre>
+
+`name` is the name of the experiment: everything a training produces is saved in
+“*runs/&lt;name&gt;*”, and *test.py* and *predict.py* read the best checkpoint from there by
+default.
 
 Labels
 ------
@@ -72,15 +115,16 @@ Upper and lower scans go into the same folder. To read, write, and manipulate VT
 programmingly, we use [vedo](https://github.com/marcomusy/vedo). If you need a GUI tool to
 annotate and save VTP files, please refer to <https://github.com/Tai-Hsien/Mesh_Labeler>.
 
-Step 1 Pre-processing
----------------------
+Pre-processing
+--------------
 
-<pre><code>uv run --no-sync python step1_preprocess.py --input-dir data/raw --output-dir data</code></pre>
+<pre><code>uv run --no-sync python preprocess.py</code></pre>
 
-*step1_preprocess.py* downsamples each scan to about 10,000 cells (`--num-cells`), takes the
-label of each downsampled cell from the nearest original cells, and splits the scans into a
-training and a validation set (`--val-size`, 0.2 by default). Use `--label-name` if your
-cell data has another name. The output is
+*preprocess.py* reads the scans in `preprocess.input_dir` (*data/raw*), downsamples each scan
+to about 10,000 cells (`preprocess.num_cells`), takes the label of each downsampled cell
+from the nearest original cells, and splits the scans into a training and a validation set
+(`preprocess.val_size`, 0.2 by default). Set `preprocess.label_name` if your cell data has
+another name. The output (in `preprocess.output_dir`) is
 
 <pre><code>data/
     train/scan_001.npz ...
@@ -89,7 +133,7 @@ cell data has another name. The output is
     val_list.csv</code></pre>
 
 The lists are CSV files with a header line followed by one *.npz* path per line, relative to
-the folder of the list. Scans whose labels are outside 0 to 16 (`--num-classes`) are
+the folder of the list. Scans whose labels are outside 0 to 16 (`model.num_classes`) are
 rejected. Each *.npz* file holds one mesh:
 
 | Key | Shape | Type | Content |
@@ -99,75 +143,79 @@ rejected. Each *.npz* file holds one mesh:
 | normals | (num_cells, 3) | float32 | cell normals |
 | labels | (num_cells,) | uint8 | class of each cell (see [Labels](#labels)) |
 
-The previous *step1_augmentation.py* and *step2_get_list.py* are removed: the random
-rotation is now applied during training, and the lists are written by this step.
-
-Step 3 Training
----------------
-
-*step3_training.py* reads the lists written by step 1 (`train_list`, `val_list`) with
-`Npz_Mesh_Dataset` in *Mesh_dataset.py*. Please define `model_name`. The
-number of features is 15, corresponding to cell vertices (9 elements), cell normal vector
-(3 elements), and the relative position (3 elements). During training, all tooth cells
-and randomly selected gingival cells form the 9,000-cell inputs, and each mesh is randomly
-rotated.
+Training
+--------
 
 <pre><code># single GPU
-uv run --no-sync python step3_training.py
+uv run --no-sync python train.py
 
 # multiple GPUs (here 3)
-uv run --no-sync torchrun --nproc_per_node=3 step3_training.py</code></pre>
+uv run --no-sync torchrun --nproc_per_node=3 train.py</code></pre>
 
-The batch size and the number of data-loading workers are per GPU. The latest checkpoint
-(*latest_checkpoint.tar*) and the best one (*&lt;model_name&gt;_best.tar*) are saved in
-“*./models*”. Running the same command again resumes from the latest checkpoint.
-The training curves can be viewed with
+*train.py* reads the lists written by the pre-processing (`train.train_list`,
+`train.val_list`). The number of features is 15, corresponding to cell vertices (9
+elements), cell normal vector (3 elements), and the relative position (3 elements). During
+training, all tooth cells and randomly selected gingival cells form the 9,000-cell inputs
+(`train.patch_size`), and each mesh is randomly rotated. The batch size and the number of
+data-loading workers are per GPU.
 
-<pre><code>uv run --no-sync tensorboard --logdir models/runs</code></pre>
+The outputs are saved in “*runs/&lt;name&gt;*”:
 
-Step 4 Testing
---------------
+<pre><code>runs/imeshsegnet_17_classes/
+    latest.tar       latest checkpoint
+    best.tar         checkpoint with the best validation DSC
+    log.csv          loss and metrics of each epoch
+    config.yaml      the settings that were used
+    tensorboard/</code></pre>
 
-*step4_test.py* tests a trained model on a folder of labeled VTP files and displays the
-metrics (DSC, SEN, PPV). The VTP files are labeled in the same way as the raw data of step 1
-(`celldata['Label']`) and are downsampled in the same way. Step 1 does not make a test set:
-keep the test scans out of *data/raw* and put them in their own folder, e.g.
+Running the same command again resumes from the latest checkpoint. The training curves can
+be viewed with
+
+<pre><code>uv run --no-sync tensorboard --logdir runs</code></pre>
+
+Testing
+-------
+
+<pre><code>uv run --no-sync python test.py</code></pre>
+
+*test.py* tests a trained model (`test.checkpoint`) on a folder of labeled VTP files
+(`test.input_dir`) and displays the metrics (DSC, SEN, PPV). The VTP files are labeled in
+the same way as the raw training data (`celldata['Label']`) and are downsampled in the same
+way. The pre-processing does not make a test set: keep the test scans out of *data/raw* and
+put them in their own folder, e.g.
 
 <pre><code>data/test/
     scan_101.vtp
     scan_102.vtp
     ...</code></pre>
 
-Please define the checkpoint and the folder of the test scans (variable “*mesh_path*”). The
-predictions and the reports are saved in “*./test*”.
+The predictions and the reports are saved in “*runs/&lt;name&gt;/test*” (`test.output_dir`).
 
-<pre><code>uv run --no-sync python step4_test.py</code></pre>
+Predicting unseen intraoral scans
+---------------------------------
 
-Steps 5 and 6 Predicting unseen intraoral scans
------------------------------------------------
+<pre><code>uv run --no-sync python predict.py predict.input=scan.stl</code></pre>
 
-*step5_predict.py* predicts the tooth labeling on unseen intraoral scans. Please define the
-checkpoint, the data path, and the filenames in the script.
+*predict.py* predicts the tooth labeling on unseen intraoral scans. `predict.input` is one
+mesh file or a folder of mesh files. The mesh is downsampled if the number of cells is larger
+than 10,000. The prediction is then refined with the multi-label graph-cut method described
+in our *IEEE Transactions on Medical Imaging* publication, implemented by the python package
+[pygco](https://github.com/amueller/gco_python), and the refined labels are mapped back to
+the original mesh (`predict.upsampling`: `KNN` or `SVM`); a mesh with more than 50,000 cells
+is first reduced to 50,000 cells. The outputs are saved in `predict.output_dir` (*outputs*):
 
-<pre><code>uv run --no-sync python step5_predict.py</code></pre>
+<pre><code>outputs/
+    scan_d_predicted.vtp            downsampled mesh, labels of the network
+    scan_d_predicted_refined.vtp    downsampled mesh, labels after the graph cut
+    scan_predicted_refined.vtp      original mesh, labels after the graph cut</code></pre>
 
-*step6_predict_with_post_processing_pygco.py* also refines the prediction with the
-multi-label graph-cut method described in our *IEEE Transactions on Medical Imaging*
-publication, implemented by the python package [pygco](https://github.com/amueller/gco_python).
-
-<pre><code>uv run --no-sync python step6_predict_with_post_processing_pygco.py \
-    --input scan.stl --model models/iMeshSegNet_17_classes_best.tar --output outputs</code></pre>
-
-Both scripts downsample the mesh if the number of cells is larger than 10,000.
-*step5_predict.py* saves the labels of the downsampled mesh. Step 6 also maps the refined
-labels back to the original mesh (`--upsampling KNN` or `SVM`); a mesh with more than
-50,000 cells is first reduced to 50,000 cells.
+With `predict.graph_cut=false`, only the first file is written.
 
 Previous MeshSegNet model
 -------------------------
 
-MeshSegNet is still available in *meshsegnet.py*. It takes the adjacency matrices
-A<sub>S</sub> and A<sub>L</sub> as extra inputs. The step 3 to 6 scripts in this version
+MeshSegNet is still available in *meshsegnet/meshsegnet.py*. It takes the adjacency matrices
+A<sub>S</sub> and A<sub>L</sub> as extra inputs. The scripts in this version
 use iMeshSegNet; the scripts and the trained 15-class models for MeshSegNet are
 available in the git history of this repository.
 
