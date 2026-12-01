@@ -16,9 +16,11 @@ preprocess:
   input_dir: data/raw          # folder of labeled .vtp scans
   output_dir: data             # train/, val/, train_list.csv and val_list.csv are written here
   label_name: Label            # name of the cell data that holds the classes
+  fdi_labels: false            # true: the cell data holds FDI tooth numbers (0, 11..48) instead of classes
   num_cells: 10000             # number of cells after downsampling
   val_size: 0.2                # fraction of scans used for validation
   seed: 42                     # random seed of the train/val split
+  num_workers: 8               # scans processed in parallel
 
 # train.py
 train:

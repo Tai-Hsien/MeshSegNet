@@ -26,7 +26,8 @@ What changed
   *train.py*, *test.py*, *predict.py*) that read their settings from one config file
   (see [Configuration](#configuration)).
 * **Data**: *preprocess.py* converts labeled VTP scans into the *.npz* files and the lists
-  used for training. The random rotation is now applied during training.
+  used for training. The augmentation (random scaling, mirroring, rotation) is now applied
+  during training.
 * **Environment**: packages are managed with [uv](https://docs.astral.sh/uv/)
   (*pyproject.toml* and *uv.lock*). *requirements.txt* is removed, and all packages are
   upgraded to versions without known vulnerabilities.
@@ -99,6 +100,14 @@ classes.
 | 1 to 8 | FDI 11 to 18 (upper right) and FDI 31 to 38 (lower left) |
 | 9 to 16 | FDI 21 to 28 (upper left) and FDI 41 to 48 (lower right) |
 
+The model does not tell whether a scan is an upper or a lower arch. To get FDI numbers from
+the predicted classes, use what you know about the scan:
+
+| Predicted class | Upper scan | Lower scan |
+|-----------------|------------|------------|
+| 1 to 8 | FDI = class + 10 | FDI = class + 30 |
+| 9 to 16 | FDI = class + 12 | FDI = class + 32 |
+
 Training data
 -------------
 
@@ -111,7 +120,10 @@ each cell (see [Labels](#labels)) is stored as cell data named `Label`:
     scan_002.vtp
     ...</code></pre>
 
-Upper and lower scans go into the same folder. To read, write, and manipulate VTP files
+Upper and lower scans go into the same folder. If your cell data holds FDI tooth numbers
+(0 = gingiva, 11 to 48 = teeth) instead of the classes, set `preprocess.fdi_labels=true`
+and they are converted for you; *configs/teeth3ds.yaml* is an example for the public
+[3DTeethSeg'22 (Teeth3DS)](https://github.com/abenhamadou/3DTeethSeg22_challenge) scans. To read, write, and manipulate VTP files
 programmingly, we use [vedo](https://github.com/marcomusy/vedo). If you need a GUI tool to
 annotate and save VTP files, please refer to <https://github.com/Tai-Hsien/Mesh_Labeler>.
 
@@ -124,7 +136,7 @@ Pre-processing
 to about 10,000 cells (`preprocess.num_cells`), takes the label of each downsampled cell
 from the nearest original cells, and splits the scans into a training and a validation set
 (`preprocess.val_size`, 0.2 by default). Set `preprocess.label_name` if your cell data has
-another name. The output (in `preprocess.output_dir`) is
+another name. The scans are processed in parallel (`preprocess.num_workers`). The output (in `preprocess.output_dir`) is
 
 <pre><code>data/
     train/scan_001.npz ...
@@ -156,7 +168,8 @@ uv run --no-sync torchrun --nproc_per_node=3 train.py</code></pre>
 `train.val_list`). The number of features is 15, corresponding to cell vertices (9
 elements), cell normal vector (3 elements), and the relative position (3 elements). During
 training, all tooth cells and randomly selected gingival cells form the 9,000-cell inputs
-(`train.patch_size`), and each mesh is randomly rotated. The batch size and the number of
+(`train.patch_size`). Each training mesh is also randomly scaled (0.8 to 1.2 per axis),
+mirrored (the left and right classes are swapped), and rotated. The batch size and the number of
 data-loading workers are per GPU.
 
 The outputs are saved in “*runs/&lt;name&gt;*”:
@@ -180,8 +193,8 @@ Testing
 
 *test.py* tests a trained model (`test.checkpoint`) on a folder of labeled VTP files
 (`test.input_dir`) and displays the metrics (DSC, SEN, PPV). The VTP files are labeled in
-the same way as the raw training data (`celldata['Label']`) and are downsampled in the same
-way. The pre-processing does not make a test set: keep the test scans out of *data/raw* and
+the same way as the raw training data (same `preprocess.label_name` and
+`preprocess.fdi_labels`) and are downsampled in the same way. The pre-processing does not make a test set: keep the test scans out of *data/raw* and
 put them in their own folder, e.g.
 
 <pre><code>data/test/

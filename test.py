@@ -1,6 +1,6 @@
 '''
-Tests a trained model on a folder of labeled .vtp scans (celldata['Label'], like the raw
-training data) and reports DSC, SEN and PPV of each tooth class.
+Tests a trained model on a folder of labeled .vtp scans (labeled like the raw training
+data, see preprocess.label_name and preprocess.fdi_labels) and reports DSC, SEN and PPV of each tooth class.
 Settings: section "test" of configs/default.yaml.
 
 Usage:
@@ -13,7 +13,7 @@ import torch
 import torch.nn as nn
 import vedo
 import pandas as pd
-from meshsegnet.data import compute_features, downsample
+from meshsegnet.data import compute_features, downsample, fdi_to_class
 from meshsegnet.losses import DSC, SEN, PPV
 from meshsegnet import utils
 
@@ -37,7 +37,9 @@ if __name__ == '__main__':
 
             print('Predicting: {}.vtp'.format(name))
             mesh = vedo.load(os.path.join(args.input_dir, name + '.vtp'))
-            labels = mesh.celldata['Label'].astype('int32').reshape(-1)
+            labels = np.asarray(mesh.celldata[cfg.preprocess.label_name]).astype('int32').reshape(-1)
+            if cfg.preprocess.fdi_labels:
+                labels = fdi_to_class(labels)
 
             # downsampling, same as preprocess.py
             mesh, labels = downsample(mesh, cfg.preprocess.num_cells, labels)

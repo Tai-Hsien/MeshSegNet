@@ -5,6 +5,19 @@ import torch
 import numpy as np
 from sklearn.neighbors import KNeighborsClassifier
 
+def fdi_to_class(fdi):
+    """
+    FDI tooth numbers (0 = gingiva, 11..18, 21..28, 31..38, 41..48) -> classes 0..16:
+    11..18 and 31..38 -> 1..8, 21..28 and 41..48 -> 9..16
+    """
+    fdi = np.asarray(fdi).astype('int32')
+    quadrant, tooth = fdi // 10, fdi % 10
+    valid = (fdi == 0) | ((quadrant >= 1) & (quadrant <= 4) & (tooth >= 1) & (tooth <= 8))
+    if not valid.all():
+        raise ValueError('not FDI tooth numbers: {}'.format(np.unique(fdi[~valid])))
+    return np.where(fdi == 0, 0, tooth + 8 * ((quadrant == 2) | (quadrant == 4)))
+
+
 def compute_features(vertices, faces, normals):
     """
     15 features per cell, used for training, testing and predicting:
@@ -48,7 +61,9 @@ class Npz_Mesh_Dataset(Dataset):
         1..8   FDI 11..18 (upper right) and 31..38 (lower left)
         9..16  FDI 21..28 (upper left) and 41..48 (lower right)
 
-    augment=True adds a random rotation (about x, y and z, each with probability 0.5, +-180 degrees).
+    augment=True adds, each with probability 0.5: a random scaling (0.8 to 1.2 per axis), a
+    mirroring (the left and right classes are swapped, so it needs the 17 classes above), and a
+    random rotation about each of x, y and z (+-180 degrees).
     """
     def __init__(self, data_list_path, patch_size=9000, augment=False):
         self.data_list = pd.read_csv(data_list_path)
@@ -64,6 +79,17 @@ class Npz_Mesh_Dataset(Dataset):
         vertices, ids, normals, labels = data['points'], data['faces'], data['normals'], data['labels'].astype('int32')
 
         if self.augment:
+            if np.random.rand() < 0.5:  # random scaling of each axis
+                scale = np.random.uniform(0.8, 1.2, size=3).astype('float32')
+                vertices = vertices * scale
+                normals = normals / scale
+                normals = normals / np.linalg.norm(normals, axis=1, keepdims=True)
+            if np.random.rand() < 0.5:  # mirroring swaps left and right: classes 1..8 <-> 9..16
+                mirror = np.array([-1, 1, 1], dtype='float32')
+                vertices = vertices * mirror
+                normals = normals * mirror
+                ids = ids[:, [0, 2, 1]]  # keep the vertex order consistent with the normals
+                labels = np.where(labels > 8, labels - 8, np.where(labels > 0, labels + 8, 0))
             T = np.eye(3, dtype='float32')
             for axis in range(3):
                 if np.random.rand() < 0.5:
