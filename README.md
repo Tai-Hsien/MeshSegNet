@@ -159,15 +159,15 @@ between two labels get the label predicted at their centroid, with one of two me
 uv run --no-sync torchrun --nproc_per_node=3 train.py --config configs/teeth3ds.yaml
 uv run --no-sync python test.py --config configs/teeth3ds.yaml test.input_dir=data/teeth3ds/vtp_test</code></pre>
 
-Results of one complete run (1,000 epochs, 2 h 39 min on 3 GPUs) on the 600 scans of the
+Results of one complete run (2,000 epochs, 5 h 24 min on 3 GPUs) on the 600 scans of the
 test split, mean over scans and the 16 tooth classes, on the downsampled meshes without the
 graph cut:
 
 | | All | Upper | Lower |
 |---|---|---|---|
-| DSC | 0.903 | 0.912 | 0.893 |
-| SEN | 0.926 | 0.936 | 0.917 |
-| PPV | 0.914 | 0.926 | 0.901 |
+| DSC | 0.914 | 0.924 | 0.904 |
+| SEN | 0.930 | 0.940 | 0.919 |
+| PPV | 0.931 | 0.942 | 0.921 |
 
 The settings, the hardware, the log, the scores of each class, and a note on how to read
 these numbers are in [docs/teeth3ds](docs/teeth3ds/README.md).

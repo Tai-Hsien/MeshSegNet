@@ -8,4 +8,4 @@ preprocess:
   fdi_labels: true
 
 train:
-  epochs: 1000
+  epochs: 2000
