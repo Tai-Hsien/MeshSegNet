@@ -1,0 +1,36 @@
+name: imeshsegnet_17_classes_teeth3ds_2000ep
+work_dir: runs/imeshsegnet_17_classes_teeth3ds_2000ep
+model:
+  num_classes: 17
+  num_channels: 15
+preprocess:
+  input_dir: data/raw
+  output_dir: data
+  label_name: FDI
+  fdi_labels: true
+  num_cells: 10000
+  val_size: 0.2
+  seed: 42
+  num_workers: 8
+train:
+  train_list: data/train_list.csv
+  val_list: data/val_list.csv
+  patch_size: 9000
+  epochs: 2000
+  batch_size: 4
+  val_batch_size: 4
+  num_workers: 8
+  lr: 0.001
+  amp: true
+  print_every: 20
+test:
+  checkpoint: runs/imeshsegnet_17_classes_teeth3ds_2000ep/best.tar
+  input_dir: data/test
+  output_dir: runs/imeshsegnet_17_classes_teeth3ds_2000ep/test
+predict:
+  checkpoint: runs/imeshsegnet_17_classes_teeth3ds_2000ep/best.tar
+  input: Example.stl
+  output_dir: outputs
+  graph_cut: true
+  upsampling: KNN
+  max_cells: 0

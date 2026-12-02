@@ -1,0 +1,11 @@
+# Training on the scans of the 3DTeethSeg'22 challenge (Teeth3DS), converted to .vtp files
+# with the FDI tooth number of each cell stored as celldata['FDI'].
+# Upper and lower scans are trained together (see "Labels" in README.md).
+name: imeshsegnet_17_classes_teeth3ds
+
+preprocess:
+  label_name: FDI
+  fdi_labels: true
+
+train:
+  epochs: 2000
