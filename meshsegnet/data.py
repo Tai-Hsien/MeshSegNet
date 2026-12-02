@@ -83,7 +83,8 @@ class Npz_Mesh_Dataset(Dataset):
                 scale = np.random.uniform(0.8, 1.2, size=3).astype('float32')
                 vertices = vertices * scale
                 normals = normals / scale
-                normals = normals / np.linalg.norm(normals, axis=1, keepdims=True)
+                # degenerate cells have zero normals; keep them zero
+                normals = normals / np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-12)
             if np.random.rand() < 0.5:  # mirroring swaps left and right: classes 1..8 <-> 9..16
                 mirror = np.array([-1, 1, 1], dtype='float32')
                 vertices = vertices * mirror
