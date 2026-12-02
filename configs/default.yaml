@@ -47,4 +47,5 @@ predict:
   input: Example.stl           # one mesh file, or a folder of mesh files
   output_dir: outputs
   graph_cut: true              # refine by graph cut and map the labels back to the original mesh
-  upsampling: KNN              # KNN or SVM
+  upsampling: KNN              # KNN or SVM (much slower on large meshes)
+  max_cells: 0                 # 0 = keep the original mesh; otherwise a larger mesh is reduced to this number of cells

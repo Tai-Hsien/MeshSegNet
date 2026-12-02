@@ -55,6 +55,8 @@ preprocess.py            labeled VTP scans -> training data
 train.py                 training
 test.py                  metrics on labeled VTP scans
 predict.py               label unseen scans (with graph-cut refinement)
+tools/teeth3ds_to_vtp.py  converts the public 3DTeethSeg'22 scans to labeled VTP files
+docs/teeth3ds/           log of one complete training run
 meshsegnet/
     imeshsegnet.py       iMeshSegNet
     meshsegnet.py        MeshSegNet
@@ -122,10 +124,43 @@ each cell (see [Labels](#labels)) is stored as cell data named `Label`:
 
 Upper and lower scans go into the same folder. If your cell data holds FDI tooth numbers
 (0 = gingiva, 11 to 48 = teeth) instead of the classes, set `preprocess.fdi_labels=true`
-and they are converted for you; *configs/teeth3ds.yaml* is an example for the public
-[3DTeethSeg'22 (Teeth3DS)](https://github.com/abenhamadou/3DTeethSeg22_challenge) scans. To read, write, and manipulate VTP files
+and they are converted for you (see [Public data](#public-data-3dteethseg22-teeth3ds) for
+an example). To read, write, and manipulate VTP files
 programmingly, we use [vedo](https://github.com/marcomusy/vedo). If you need a GUI tool to
 annotate and save VTP files, please refer to <https://github.com/Tai-Hsien/Mesh_Labeler>.
+
+Public data: 3DTeethSeg'22 (Teeth3DS)
+-------------------------------------
+
+The scans of the [3DTeethSeg'22 challenge (Teeth3DS)](https://github.com/abenhamadou/3DTeethSeg22_challenge)
+are public (download: <https://osf.io/xctdy/>) and can be used to try the whole workflow.
+Please read the license of the dataset on its page before using it; at the time of
+writing it is CC BY-NC-ND 4.0 (non-commercial research and education).
+
+The dataset stores each scan as an OBJ file with one FDI tooth number per vertex.
+*tools/teeth3ds_to_vtp.py* converts the scans to VTP files with one FDI number per cell
+(`celldata['FDI']`), which is the raw data format described above:
+
+<pre><code>uv run --no-sync python tools/teeth3ds_to_vtp.py --input-dir /path/to/3DTeethSeg --output-dir data/teeth3ds</code></pre>
+
+It writes *data/teeth3ds/vtp_train* (1,200 scans) and *data/teeth3ds/vtp_test* (600 scans).
+A cell whose three vertices have the same label keeps it. The cells near a boundary
+between two labels get the label predicted at their centroid, with one of two methods:
+
+| `--method` | Classifier | Needs |
+|------------|------------|-------|
+| `knn` (default) | 5 nearest vertices, weighted by distance | CPU |
+| `svm` | RBF SVM | a GPU and [cuML](https://docs.rapids.ai/install), which is not installed by `uv sync` |
+
+*configs/teeth3ds.yaml* holds the settings for this dataset (`label_name: FDI`,
+`fdi_labels: true`). The remaining steps are the ones described below, e.g.
+
+<pre><code>uv run --no-sync python preprocess.py --config configs/teeth3ds.yaml preprocess.input_dir=data/teeth3ds/vtp_train
+uv run --no-sync torchrun --nproc_per_node=3 train.py --config configs/teeth3ds.yaml
+uv run --no-sync python test.py --config configs/teeth3ds.yaml test.input_dir=data/teeth3ds/vtp_test</code></pre>
+
+The settings, the hardware, the training time, the log, and the scores of one complete
+run are in [docs/teeth3ds](docs/teeth3ds/README.md).
 
 Pre-processing
 --------------
@@ -214,8 +249,9 @@ mesh file or a folder of mesh files. The mesh is downsampled if the number of ce
 than 10,000. The prediction is then refined with the multi-label graph-cut method described
 in our *IEEE Transactions on Medical Imaging* publication, implemented by the python package
 [pygco](https://github.com/amueller/gco_python), and the refined labels are mapped back to
-the original mesh (`predict.upsampling`: `KNN` or `SVM`); a mesh with more than 50,000 cells
-is first reduced to 50,000 cells. The outputs are saved in `predict.output_dir` (*outputs*):
+the original mesh (`predict.upsampling`: `KNN`, the default, or `SVM`, which is much slower
+on large meshes). To limit the size of the output, set `predict.max_cells` (e.g. 50000):
+a larger mesh is then first reduced to that number of cells. The outputs are saved in `predict.output_dir` (*outputs*):
 
 <pre><code>outputs/
     scan_d_predicted.vtp            downsampled mesh, labels of the network

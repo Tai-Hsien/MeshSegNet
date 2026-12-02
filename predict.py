@@ -9,7 +9,7 @@ Usage:
 Outputs (in predict.output_dir):
     <name>_d_predicted.vtp          downsampled mesh, labels of the network
     <name>_d_predicted_refined.vtp  downsampled mesh, labels after the graph cut
-    <name>_predicted_refined.vtp    original mesh, labels after the graph cut
+    <name>_predicted_refined.vtp    original mesh (see predict.max_cells), labels after the graph cut
 '''
 import os
 import time
@@ -72,8 +72,8 @@ if __name__ == '__main__':
 
                 # upsampling to original resolution
                 print('\tUpsampling...')
-                if mesh.ncells > 50000:
-                    mesh.decimate(fraction=50000 / mesh.ncells)
+                if 0 < args.max_cells < mesh.ncells:
+                    mesh.decimate(fraction=args.max_cells / mesh.ncells)
                     print('\tOriginal contains too many cells, simplified to {} cells'.format(mesh.ncells))
                 fine_barycenters = mesh.vertices[np.array(mesh.cells)].mean(axis=1)
                 mesh.celldata['Label'] = upsample(barycenters, refine_labels, fine_barycenters, args.upsampling)
