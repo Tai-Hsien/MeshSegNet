@@ -12,6 +12,7 @@ Files in this folder
 | *config.yaml* | all settings of the run, as saved by *train.py* |
 | *log.csv* | loss, DSC, SEN and PPV of each epoch (training and validation) |
 | *training_curve.png* | plot of *log.csv* |
+| *../../checkpoints/iMeshSegNet_17_classes_teeth3ds.tar* | the checkpoint of the run (*best.tar*, epoch 1,844) |
 | *test_DSC_report.csv*, *test_SEN_report.csv*, *test_PPV_report.csv* | metrics of each test scan and class, as saved by *test.py* |
 
 Data

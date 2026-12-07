@@ -34,8 +34,8 @@ What changed
 * **Training**: multi-GPU training, mixed precision, and automatic resume from the
   latest checkpoint. Training curves go to TensorBoard instead of visdom.
 * **Speed**: the losses, the metrics, and the graph-cut post-processing are vectorized.
-* **Checkpoints**: the old 15-class MeshSegNet checkpoints are removed. No pre-trained
-  iMeshSegNet checkpoint is included.
+* **Checkpoints**: the old 15-class MeshSegNet checkpoints are removed. A trained
+  17-class iMeshSegNet model is provided in “*./checkpoints*” (see [Trained model](#trained-model)).
 
 Installation
 ------------
@@ -171,6 +171,17 @@ graph cut:
 
 The settings, the hardware, the log, the scores of each class, and a note on how to read
 these numbers are in [docs/teeth3ds](docs/teeth3ds/README.md).
+
+### Trained model
+
+The checkpoint of this run is “*checkpoints/iMeshSegNet_17_classes_teeth3ds.tar*” (one
+model for upper and lower arches, classes as in [Labels](#labels)). To use it, set the
+checkpoint of *predict.py* or *test.py*:
+
+<pre><code>uv run --no-sync python predict.py predict.checkpoint=checkpoints/iMeshSegNet_17_classes_teeth3ds.tar predict.input=scan.stl</code></pre>
+
+The model was trained on the Teeth3DS scans only, so please also follow the license of that
+dataset when you use it.
 
 Pre-processing
 --------------
