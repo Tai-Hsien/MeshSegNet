@@ -7,7 +7,7 @@ vertices have the same label keeps it. The cells near a boundary between two lab
 --band mm) get the label predicted at their centroid by a classifier fitted on the vertices:
 
     --method knn   5 nearest vertices weighted by 1/distance (CPU, scikit-learn)
-    --method svm   RBF SVM (GPU, needs cuML, which is not installed by this repository)
+    --method svm   RBF SVM (GPU, needs cuML: uv sync --extra cuda --extra svm)
 
 Expected input (the downloaded data parts, unzipped into one folder):
 
@@ -73,7 +73,7 @@ def cell_labels(V, F, pl, method, band, seed=0):
         try:
             from cuml.svm import SVC
         except ImportError:
-            raise SystemExit('--method svm needs cuML (https://docs.rapids.ai/install) and a GPU; use --method knn instead')
+            raise SystemExit('--method svm needs cuML (uv sync --extra cuda --extra svm) and a GPU; use --method knn instead')
         near = tree.query(V)[0] < band
         far = np.flatnonzero(~near)
         far = np.random.default_rng(seed).choice(far, min(N_FAR, len(far)), replace=False)

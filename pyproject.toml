@@ -14,6 +14,7 @@ dependencies = [
 
 # Install CPU PyTorch:  uv sync --extra cpu
 # Install CUDA PyTorch: uv sync --extra cuda
+# CUDA PyTorch + cuML:  uv sync --extra cuda --extra svm   (only for tools/teeth3ds_to_vtp.py --method svm)
 [project.optional-dependencies]
 cpu = [
     "torch>=2.13.0",
@@ -21,8 +22,12 @@ cpu = [
 cuda = [
     "torch>=2.13.0",
 ]
+svm = [
+    "cuml-cu12",
+]
 
 [tool.uv.sources]
+cuml-cu12 = { index = "nvidia" }
 torch = [
     { index = "pytorch-cpu", extra = "cpu" },
     { index = "pytorch-cu126", extra = "cuda" },
@@ -38,6 +43,11 @@ name = "pytorch-cu126"
 url = "https://download.pytorch.org/whl/cu126"
 explicit = true
 
+[[tool.uv.index]]
+name = "nvidia"
+url = "https://pypi.nvidia.com"
+explicit = true
+
 [tool.uv]
 # pygco has no pyproject.toml and its setup.py imports Cython/numpy at build
 # time, which a default isolated build env lacks. Inject them (plus the
@@ -47,5 +57,9 @@ conflicts = [
     [
         { extra = "cpu" },
         { extra = "cuda" },
+    ],
+    [
+        { extra = "cpu" },
+        { extra = "svm" },
     ],
 ]

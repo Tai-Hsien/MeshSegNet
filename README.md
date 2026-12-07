@@ -40,12 +40,36 @@ What changed
 Installation
 ------------
 
-Install [uv](https://docs.astral.sh/uv/), then run one of
+The Python environment is managed with [uv](https://docs.astral.sh/uv/). Install uv first
+(see its [installation page](https://docs.astral.sh/uv/getting-started/installation/)), e.g.
 
-<pre><code>uv sync --extra cuda   # GPU (CUDA 12.6 build of PyTorch)
-uv sync --extra cpu    # CPU only</code></pre>
+<pre><code>curl -LsSf https://astral.sh/uv/install.sh | sh</code></pre>
 
-Run the scripts with `uv run --no-sync python <script>`, or activate *.venv* first.
+Then, in the folder of this repository, run one of
+
+| Command | Installs | For |
+|---------|----------|-----|
+| `uv sync --extra cuda` | PyTorch with CUDA 12.6 | a machine with an NVIDIA GPU |
+| `uv sync --extra cpu` | PyTorch for CPU | a machine without a GPU |
+| `uv sync --extra cuda --extra svm` | PyTorch with CUDA 12.6 and [cuML](https://docs.rapids.ai/) (about 10 GB in total) | only needed for `tools/teeth3ds_to_vtp.py --method svm` |
+
+`uv sync` downloads a suitable Python (3.12 or newer) if needed, creates the environment in
+“*.venv*” inside this folder, and installs the exact package versions listed in *uv.lock*.
+Choose one row; running `uv sync` again with another row switches the
+environment. `cpu` cannot be combined with `cuda` or `svm`.
+
+Run the scripts with `uv run --no-sync python <script>` (`--no-sync` keeps the environment
+as you installed it), or activate the environment first:
+
+<pre><code>source .venv/bin/activate
+python train.py</code></pre>
+
+To check the installation:
+
+<pre><code>uv run --no-sync python -c "import torch; print(torch.__version__, torch.cuda.is_available())"</code></pre>
+
+The packages are declared in *pyproject.toml*. To add a package use `uv add <package>`; to
+update the versions in *uv.lock* use `uv lock --upgrade`.
 
 Structure
 ---------
@@ -150,7 +174,7 @@ between two labels get the label predicted at their centroid, with one of two me
 | `--method` | Classifier | Needs |
 |------------|------------|-------|
 | `knn` (default) | 5 nearest vertices, weighted by distance | CPU |
-| `svm` | RBF SVM | a GPU and [cuML](https://docs.rapids.ai/install), which is not installed by `uv sync` |
+| `svm` | RBF SVM | a GPU and [cuML](https://docs.rapids.ai/) (`uv sync --extra cuda --extra svm`) |
 
 *configs/teeth3ds.yaml* holds the settings for this dataset (`label_name: FDI`,
 `fdi_labels: true`). The remaining steps are the ones described below, e.g.
