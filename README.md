@@ -289,8 +289,14 @@ Predicting unseen intraoral scans
 
 <pre><code>uv run --no-sync python predict.py predict.input=scan.stl</code></pre>
 
+To try it right after the installation, use the [trained model](#trained-model) and the
+example scan “*Example.stl*” of this repository:
+
+<pre><code>uv run --no-sync python predict.py predict.checkpoint=checkpoints/iMeshSegNet_17_classes_teeth3ds.tar predict.input=Example.stl</code></pre>
+
 *predict.py* predicts the tooth labeling on unseen intraoral scans. `predict.input` is one
-mesh file or a folder of mesh files. The mesh is downsampled if the number of cells is larger
+mesh file or a folder of mesh files. Without `predict.checkpoint`, the best checkpoint of your
+own training (“*runs/&lt;name&gt;/best.tar*”) is used. The mesh is downsampled if the number of cells is larger
 than 10,000. The prediction is then refined with the multi-label graph-cut method described
 in our *IEEE Transactions on Medical Imaging* publication, implemented by the python package
 [pygco](https://github.com/amueller/gco_python), and the refined labels are mapped back to
